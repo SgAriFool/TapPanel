@@ -94,20 +94,8 @@ public partial class ConfigWindow : Window
     private static string DescribeSteps(ActionItem a)
     {
         if (a.Steps.Count == 0) return "（没有步骤）";
-        return string.Join(" → ", a.Steps.Select(s => s.Type.ToLowerInvariant() switch
-        {
-            "keys" => $"按键 {s.Get("keys")}",
-            "text" => $"输入 {Shorten(s.Get("text"))}",
-            "copy" => $"复制到剪贴板 {Shorten(s.Get("text"))}",
-            "open" => $"打开 {Shorten(s.Get("target"))}",
-            "run" => $"运行 {Shorten(s.Get("command"))}",
-            "wait" => $"等待 {s.Get("ms")}ms",
-            "batch" => "批量重命名",
-            _ => s.Type,
-        }));
+        return string.Join(" → ", a.Steps.Select(StepTypeRegistry.Summarize));
     }
-
-    private static string Shorten(string s) => s.Length > 24 ? s[..24] + "…" : s;
 
     // ---------------- 页面 ----------------
 

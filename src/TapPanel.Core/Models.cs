@@ -233,7 +233,7 @@ public class ActionItem
 /// <summary>动作中的一个步骤。</summary>
 public class ActionStep
 {
-    /// <summary>步骤类型：keys / text / copy / open / batch / wait。</summary>
+    /// <summary>步骤类型标识（如 keys / text / copy / open / run / wait / batch），完整列表见 StepTypeRegistry。</summary>
     public string Type { get; set; } = "";
 
     public Dictionary<string, string> Args { get; set; } = new();

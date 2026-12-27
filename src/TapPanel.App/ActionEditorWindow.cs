@@ -8,21 +8,10 @@ namespace TapPanel.App;
 
 /// <summary>
 /// 动作编辑窗口：设置按钮的标题、图标，并自由增删/组合步骤。
-/// 步骤类型不写死具体功能，用户可自行添加任意多个步骤按顺序执行。
+/// 步骤类型与参数界面来自 <see cref="StepTypeRegistry"/>，注册新步骤后这里会自动适配。
 /// </summary>
 public class ActionEditorWindow : Window
 {
-    private static readonly (string Type, string Label)[] StepTypes =
-    {
-        ("keys", "发送按键"),
-        ("text", "输入文本"),
-        ("copy", "复制到剪贴板"),
-        ("open", "打开程序 / 网址 / 路径"),
-        ("run", "运行命令（隐藏窗口）"),
-        ("batch", "批量重命名窗口"),
-        ("wait", "等待"),
-    };
-
     private readonly TextBox _txtTitle = new() { Watermark = "按钮上显示的名称，如 刷新页面" };
     private readonly TextBox _txtGlyph = new() { Watermark = "emoji 或单字符，如 ⚡ ↻ 🕒", Width = 200 };
     private readonly StackPanel _stepsPanel = new() { Spacing = 10 };
@@ -179,23 +168,25 @@ public class ActionEditorWindow : Window
         Close();
     }
 
-    /// <summary>单个步骤的编辑行：类型下拉框 + 对应参数 + 删除按钮。</summary>
+    /// <summary>单个步骤的编辑行：类型下拉框 + 按注册表 schema 生成的参数控件 + 删除按钮。</summary>
     private sealed class StepEditor
     {
         private readonly ComboBox _typeBox = new() { Width = 230 };
         private readonly StackPanel _argPanel = new() { Spacing = 6 };
-        private TextBox? _argBox;
-        private CheckBox? _typeModeBox;
+        private readonly List<StepTypeDefinition> _types;
+        private readonly Dictionary<string, Control> _fieldInputs = new();
 
         public Border Root { get; }
 
         public StepEditor(ActionStep? step, Action<StepEditor> onRemove)
         {
-            _typeBox.ItemsSource = StepTypes.Select(t => t.Label).ToList();
+            _types = StepTypeRegistry.All.ToList();
+
+            _typeBox.ItemsSource = _types.Select(t => t.Label).ToList();
             int typeIdx = 0;
             if (step != null)
             {
-                int found = Array.FindIndex(StepTypes, t => string.Equals(t.Type, step.Type, StringComparison.OrdinalIgnoreCase));
+                int found = _types.FindIndex(t => string.Equals(t.Type, step.Type, StringComparison.OrdinalIgnoreCase));
                 if (found >= 0) typeIdx = found;
             }
             _typeBox.SelectedIndex = typeIdx;
@@ -223,62 +214,51 @@ public class ActionEditorWindow : Window
             RebuildArgs(step?.Type, step);
         }
 
-        private string CurrentType =>
-            StepTypes[Math.Clamp(_typeBox.SelectedIndex, 0, StepTypes.Length - 1)].Type;
+        private StepTypeDefinition CurrentDefinition =>
+            _types[Math.Clamp(_typeBox.SelectedIndex, 0, _types.Count - 1)];
 
         private void RebuildArgs(string? loadedType, ActionStep? step)
         {
             _argPanel.Children.Clear();
-            _argBox = null;
-            _typeModeBox = null;
+            _fieldInputs.Clear();
 
+            var def = CurrentDefinition;
             // 只有类型没变时才带入原参数，换了类型就清空
             bool sameType = loadedType != null &&
-                            string.Equals(loadedType, CurrentType, StringComparison.OrdinalIgnoreCase);
+                            string.Equals(loadedType, def.Type, StringComparison.OrdinalIgnoreCase);
             string v(string key) => sameType && step != null ? step.Get(key) : "";
 
-            string type = CurrentType;
-            switch (type)
+            if (def.Fields.Count == 0)
             {
-                case "batch":
-                    _argPanel.Children.Add(Muted("点击后打开「批量重命名」窗口（处理剪贴板里复制的文件）。"));
-                    break;
-                case "wait":
-                    _argBox = new TextBox { Width = 160, Watermark = "毫秒，如 200", Text = sameType ? v("ms") : "200" };
-                    _argPanel.Children.Add(_argBox);
-                    break;
-                default:
-                    _argBox = new TextBox
+                var info = def.Info?.Invoke(sameType ? step : null) ?? "";
+                if (info.Length > 0) _argPanel.Children.Add(Muted(info));
+                return;
+            }
+
+            foreach (var field in def.Fields)
+            {
+                if (field.CheckLabel != null)
+                {
+                    var check = new CheckBox
                     {
-                        Watermark = type switch
-                        {
-                            "keys" => "组合键，例如 Ctrl+Shift+T、Ctrl+R、Alt+Left、F11",
-                            "text" => "要输入的文字，支持模板 {time:yyyy-MM-dd HH:mm:ss}",
-                            "copy" => "写入剪贴板的文字，支持模板 {clip:upper}、{time:yyyy-MM-dd} 等",
-                            "open" => "网址 https://…、程序 notepad.exe 或文件/文件夹路径",
-                            "run" => "命令行，例如 powershell -NoProfile -Command \"...\"（隐藏窗口执行）",
-                            _ => "",
-                        },
-                        Text = type switch
-                        {
-                            "keys" => v("keys"),
-                            "copy" => v("text"),
-                            "open" => v("target"),
-                            "run" => v("command"),
-                            _ => v("text"),
-                        },
+                        Content = field.CheckLabel,
+                        IsChecked = sameType &&
+                                    v(field.Key).Equals(field.CheckedValue, StringComparison.OrdinalIgnoreCase),
                     };
-                    _argPanel.Children.Add(_argBox);
-                    if (type == "text")
+                    _fieldInputs[field.Key] = check;
+                    _argPanel.Children.Add(check);
+                }
+                else
+                {
+                    var box = new TextBox
                     {
-                        _typeModeBox = new CheckBox
-                        {
-                            Content = "逐字键入（默认用剪贴板粘贴，兼容性更好）",
-                            IsChecked = sameType && v("mode").Equals("type", StringComparison.OrdinalIgnoreCase),
-                        };
-                        _argPanel.Children.Add(_typeModeBox);
-                    }
-                    break;
+                        Watermark = field.Watermark,
+                        Text = sameType ? v(field.Key) : field.Default,
+                    };
+                    if (field.Width > 0) box.Width = field.Width;
+                    _fieldInputs[field.Key] = box;
+                    _argPanel.Children.Add(box);
+                }
             }
         }
 
@@ -293,39 +273,34 @@ public class ActionEditorWindow : Window
         /// <summary>根据当前界面生成步骤；Error 非空表示校验失败。</summary>
         public (ActionStep? Step, string? Error) Build()
         {
-            string type = CurrentType;
-            string value = _argBox?.Text?.Trim() ?? "";
+            var def = CurrentDefinition;
 
-            switch (type)
+            var built = new ActionStep { Type = def.Type };
+            bool hasText = false;
+            foreach (var field in def.Fields)
             {
-                case "batch":
-                    return (new ActionStep { Type = "batch" }, null);
-                case "wait":
-                    if (!int.TryParse(value, out var ms) || ms < 0)
-                        return (null, "「等待」步骤需要填写非负整数毫秒数，如 200。");
-                    return (new ActionStep { Type = "wait", Args = { ["ms"] = ms.ToString() } }, null);
-                case "keys":
-                    if (value.Length == 0) return (null, null);
-                    if (!Keyboard.TryParseCombo(value, out _, out _, out _))
-                        return (null, $"无法识别的按键组合：「{value}」。示例：Ctrl+R、Ctrl+Shift+T、Alt+Left、F11、Ctrl+Win+O。");
-                    return (new ActionStep { Type = "keys", Args = { ["keys"] = value } }, null);
-                case "text":
-                    if (value.Length == 0) return (null, null);
-                    var textStep = new ActionStep { Type = "text", Args = { ["text"] = value } };
-                    if (_typeModeBox?.IsChecked == true) textStep.Args["mode"] = "type";
-                    return (textStep, null);
-                case "copy":
-                    if (value.Length == 0) return (null, null);
-                    return (new ActionStep { Type = "copy", Args = { ["text"] = value } }, null);
-                case "open":
-                    if (value.Length == 0) return (null, null);
-                    return (new ActionStep { Type = "open", Args = { ["target"] = value } }, null);
-                case "run":
-                    if (value.Length == 0) return (null, null);
-                    return (new ActionStep { Type = "run", Args = { ["command"] = value } }, null);
-                default:
-                    return (null, null);
+                if (!_fieldInputs.TryGetValue(field.Key, out var input)) continue;
+                if (field.CheckLabel != null)
+                {
+                    if (input is CheckBox { IsChecked: true }) built.Args[field.Key] = field.CheckedValue;
+                }
+                else if (input is TextBox box)
+                {
+                    var value = box.Text?.Trim() ?? "";
+                    if (value.Length > 0)
+                    {
+                        built.Args[field.Key] = value;
+                        hasText = true;
+                    }
+                }
             }
+
+            // 有文本字段但全部为空时视为未填写，跳过该步骤（如 wait 这类无文本字段的步骤不受影响）
+            if (def.SkipWhenEmpty && def.Fields.Any(f => f.IsText) && !hasText)
+                return (null, null);
+
+            var error = def.Validate?.Invoke(built);
+            return error != null ? (null, error) : (built, null);
         }
     }
 }

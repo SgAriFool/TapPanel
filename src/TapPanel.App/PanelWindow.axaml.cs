@@ -20,6 +20,9 @@ public partial class PanelWindow : Window
 
     public event Action? BatchRequested;
 
+    /// <summary>动作执行结果 / 失败提示，由 App 显示 Toast。</summary>
+    public event Action<string, string>? NotifyRequested;
+
     /// <summary>点击面板右上角「管理」时触发，由 App 打开动作管理窗口。</summary>
     public event Action? ManageRequested;
 
@@ -153,11 +156,13 @@ public partial class PanelWindow : Window
 
         try
         {
-            await _executor.ExecuteAsync(item);
+            var result = await _executor.ExecuteAsync(item);
+            if (!string.IsNullOrWhiteSpace(result))
+                NotifyRequested?.Invoke($"动作「{item.Title}」", result);
         }
-        catch
+        catch (Exception ex)
         {
-            // 动作执行异常不弹出阻断性提示
+            NotifyRequested?.Invoke($"动作「{item.Title}」", "执行失败：" + ex.Message);
         }
     }
 

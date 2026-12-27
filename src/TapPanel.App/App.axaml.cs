@@ -42,6 +42,8 @@ public partial class App : Application
             _panel.SetConfig(_config);
             _panel.BatchRequested += OpenBatchWindow;
             _panel.ManageRequested += OpenConfigWindow;
+            _panel.NotifyRequested += (title, message) =>
+                Dispatcher.UIThread.Post(() => ShowToast(title, message));
 
             _trigger = new GlobalTrigger();
             _trigger.Triggered += OnTriggered;
