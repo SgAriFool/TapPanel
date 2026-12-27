@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TapPanel.App.SettingsWindow"
+        Title="TapPanel 设置"
+        Width="460"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        Background="#1B1D24"
+        FontFamily="Microsoft YaHei UI, Segoe UI, $Default">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock Text="设置" FontSize="18" FontWeight="SemiBold" />
+
+    <TextBlock Text="唤出面板的方式" Foreground="#B3FFFFFF" Margin="0,6,0,0" />
+    <StackPanel Spacing="6">
+      <RadioButton x:Name="RbMiddle" GroupName="trigger" Content="鼠标中键（推荐，会接管中键点击）" />
+      <RadioButton x:Name="RbX1" GroupName="trigger" Content="鼠标侧键 X1（后退键）" />
+      <RadioButton x:Name="RbX2" GroupName="trigger" Content="鼠标侧键 X2（前进键）" />
+      <RadioButton x:Name="RbKey" GroupName="trigger" Content="键盘快捷键：" />
+    </StackPanel>
+
+    <Border x:Name="ShortcutBox" Focusable="True" Margin="24,0,0,0" Padding="10,7"
+            CornerRadius="6" Background="#2A2D38" BorderBrush="#4C8DFF" BorderThickness="1"
+            Cursor="Hand">
+      <TextBlock x:Name="TxtShortcut" Text="点击此处后按下组合键（如 Ctrl+Alt+Space）" Foreground="#CCFFFFFF" />
+    </Border>
+
+    <CheckBox x:Name="ChkStartup" Content="开机自动启动" Margin="0,6,0,0" />
+    <CheckBox x:Name="ChkTabs" Content="在面板顶部显示页面切换标签" />
+
+    <TextBlock x:Name="TxtHint" Text="" Foreground="#FFFF6B6B" FontSize="12" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,8,0,0">
+      <Button x:Name="BtnOpenConfig" Content="打开配置文件" Click="OnOpenConfig" />
+      <Button x:Name="BtnCancel" Content="取消" Click="OnCancel" />
+      <Button x:Name="BtnSave" Content="保存" Classes="accent" Click="OnSave" />
+    </StackPanel>
+  </StackPanel>
+</Window>

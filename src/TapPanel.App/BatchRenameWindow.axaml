@@ -1,0 +1,75 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="using:TapPanel.Core"
+        x:Class="TapPanel.App.BatchRenameWindow"
+        Title="批量重命名"
+        Width="680" Height="560"
+        MinWidth="600" MinHeight="480"
+        WindowStartupLocation="CenterScreen"
+        Background="#1B1D24"
+        FontFamily="Microsoft YaHei UI, Segoe UI, $Default">
+  <Grid Margin="20" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+    <!-- 顶部说明 -->
+    <StackPanel Grid.Row="0" Spacing="4">
+      <TextBlock Text="批量重命名" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock x:Name="TxtSource" Foreground="#B3FFFFFF" FontSize="12" TextWrapping="Wrap"
+                 Text="来源：剪贴板中的文件（先在资源管理器里选中文件并 Ctrl+C）" />
+    </StackPanel>
+
+    <!-- 规则区 -->
+    <Border Grid.Row="1" Background="#262935" CornerRadius="10" Padding="14">
+      <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="前缀" VerticalAlignment="Center" />
+        <TextBox Grid.Row="0" Grid.Column="1" x:Name="TxtPrefix" Watermark="加在名称开头" TextChanged="OnRuleChanged" />
+
+        <TextBlock Grid.Row="0" Grid.Column="2" Text="后缀" VerticalAlignment="Center" />
+        <TextBox Grid.Row="0" Grid.Column="3" x:Name="TxtSuffix" Watermark="加在名称末尾" TextChanged="OnRuleChanged" />
+
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="查找" VerticalAlignment="Center" />
+        <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtFind" Watermark="要替换的文字" TextChanged="OnRuleChanged" />
+
+        <TextBlock Grid.Row="1" Grid.Column="2" Text="替换为" VerticalAlignment="Center" />
+        <TextBox Grid.Row="1" Grid.Column="3" x:Name="TxtReplace" Watermark="留空表示删除" TextChanged="OnRuleChanged" />
+
+        <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10">
+          <CheckBox x:Name="ChkIndex" Content="添加序号" IsCheckedChanged="OnRuleChanged" />
+          <TextBlock Text="起始序号" VerticalAlignment="Center" />
+          <TextBox x:Name="TxtStart" Text="1" Width="70" TextChanged="OnRuleChanged" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Grid.Column="2" Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="仅处理扩展名" VerticalAlignment="Center" />
+          <TextBox x:Name="TxtExt" Width="110" Watermark="如 .jpg .png" TextChanged="OnRuleChanged" />
+        </StackPanel>
+        <CheckBox Grid.Row="2" Grid.Column="3" x:Name="ChkLowerExt" Content="扩展名转小写" IsCheckedChanged="OnRuleChanged" />
+      </Grid>
+    </Border>
+
+    <!-- 预览 -->
+    <Border Grid.Row="2" Background="#15171D" CornerRadius="10" Padding="8">
+      <ListBox x:Name="PreviewList" Background="Transparent" BorderThickness="0">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="core:RenamePlanItem">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="{Binding OldName}" Foreground="#B3FFFFFF" />
+              <TextBlock Text="→" Foreground="#808A9B" />
+              <TextBlock Text="{Binding NewName}" Foreground="#FFFFFF" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Note}" Foreground="#FF8A8A" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+
+    <!-- 底部操作 -->
+    <DockPanel Grid.Row="3">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+        <Button x:Name="BtnReload" Content="重新读取剪贴板" Click="OnReload" />
+        <Button x:Name="BtnUndo" Content="撤销上次" Click="OnUndo" IsEnabled="False" />
+        <Button x:Name="BtnApply" Content="应用重命名" Classes="accent" Click="OnApply" IsEnabled="False" />
+        <Button x:Name="BtnClose" Content="关闭" Click="OnClose" />
+      </StackPanel>
+      <TextBlock x:Name="TxtStatus" VerticalAlignment="Center" Foreground="#CCFFFFFF" TextWrapping="Wrap" Text="" />
+    </DockPanel>
+  </Grid>
+</Window>

@@ -1,0 +1,17 @@
+# 构建产物
+bin/
+obj/
+publish/
+
+# IDE / 本地设置
+.vs/
+*.user
+*.suo
+*.DotSettings.user
+
+# 临时文件与日志
+*.log
+*.tmp
+
+# 仅本地保留的详细说明（不推送）
+/README.full.md

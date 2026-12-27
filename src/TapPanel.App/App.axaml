@@ -1,0 +1,15 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="TapPanel.App.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <SolidColorBrush x:Key="PanelBg" Color="#F21B1D24" />
+    <SolidColorBrush x:Key="PanelBorder" Color="#33FFFFFF" />
+    <SolidColorBrush x:Key="MutedText" Color="#99FFFFFF" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#4C8DFF" />
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+  </Application.Styles>
+</Application>

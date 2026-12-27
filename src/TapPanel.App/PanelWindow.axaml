@@ -1,0 +1,90 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="using:TapPanel.Core"
+        x:Class="TapPanel.App.PanelWindow"
+        Width="500"
+        SizeToContent="Height"
+        SystemDecorations="None"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        CanResize="False"
+        WindowStartupLocation="Manual"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        FontFamily="Microsoft YaHei UI, Segoe UI, $Default">
+  <Window.Styles>
+    <Style Selector="Button.action">
+      <Setter Property="Width" Value="110" />
+      <Setter Property="Height" Value="82" />
+      <Setter Property="Margin" Value="3" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="#1FFFFFFF" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3D4C8DFF" />
+    </Style>
+    <Style Selector="Button.action:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#664C8DFF" />
+    </Style>
+    <Style Selector="Button.tab">
+      <Setter Property="Padding" Value="10,3" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#B3FFFFFF" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="Button.tab.active">
+      <Setter Property="Background" Value="#4C8DFF" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+  </Window.Styles>
+
+  <Border Background="{StaticResource PanelBg}"
+          BorderBrush="{StaticResource PanelBorder}"
+          BorderThickness="1"
+          CornerRadius="14"
+          Padding="14,12,14,10">
+    <StackPanel Spacing="8">
+      <!-- 顶部：当前应用 + 页面标签 + 管理入口 -->
+      <DockPanel LastChildFill="True">
+        <TextBlock DockPanel.Dock="Left" x:Name="AppTitle" FontSize="13" FontWeight="SemiBold"
+                   VerticalAlignment="Center" Foreground="#E6FFFFFF" Text="TapPanel" />
+        <Button DockPanel.Dock="Right" x:Name="BtnManage" Content="管理" Classes="tab"
+                Margin="8,0,0,0" VerticalAlignment="Center" Click="OnManageClick"
+                ToolTip.Tip="管理页面和动作按钮（增删改）" />
+        <StackPanel x:Name="PageTabs" Orientation="Horizontal" Spacing="4"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" />
+      </DockPanel>
+
+      <!-- 动作按钮 -->
+      <ItemsControl x:Name="ActionsHost">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="core:ActionItem">
+            <Button Classes="action" Click="OnActionClick">
+              <StackPanel Spacing="4" HorizontalAlignment="Center">
+                <TextBlock Text="{Binding Glyph}" FontSize="24" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding Title}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
+                           HorizontalAlignment="Center" Foreground="#F2FFFFFF" MaxWidth="96" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <TextBlock x:Name="StatusText" FontSize="11" Foreground="{StaticResource MutedText}"
+                 Text="再次按唤起键或点击面板外收起 · 右上角「管理」可增删页面和动作" />
+    </StackPanel>
+  </Border>
+</Window>
