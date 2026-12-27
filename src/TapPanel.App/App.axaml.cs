@@ -324,7 +324,7 @@ public partial class App : Application
         }
     }
 
-    /// <summary>把未处理异常写入 %APPDATA%\TapPanel\error.log，便于排查。</summary>
+    /// <summary>把未处理异常写入 exe 同级目录的 error.log，便于排查。</summary>
     private static void LogError(string message)
     {
         try

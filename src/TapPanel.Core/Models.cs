@@ -1,6 +1,6 @@
 namespace TapPanel.Core;
 
-/// <summary>整个工具的配置（保存在 %APPDATA%\TapPanel\config.json）。</summary>
+/// <summary>整个工具的配置（保存在 exe 同级目录的 config.json）。</summary>
 public class AppConfig
 {
     /// <summary>唤出面板的触发方式：MiddleButton / XButton1 / XButton2 / 键盘组合键（如 Ctrl+Alt+Space）。</summary>

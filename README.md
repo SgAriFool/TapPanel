@@ -29,7 +29,7 @@
 
 从 [Releases](https://github.com/SgAriFool/TapPanel/releases) 下载 `TapPanel.exe` 双击运行即可（Windows 10/11 x64，无需安装 .NET）。
 
-按鼠标中键唤出面板，右上角「管理」编辑动作，托盘右键可设置或退出。配置与日志位于 `%APPDATA%\TapPanel\`。
+按鼠标中键唤出面板，右上角「管理」编辑动作，托盘右键可设置或退出。配置与日志保存在程序同级目录（`config.json`、`error.log`），删除程序文件夹即可全部清理。
 
 ## 技术栈
 
