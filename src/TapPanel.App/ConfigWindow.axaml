@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TapPanel.App.ConfigWindow"
         Title="管理面板动作"
+        Icon="/Assets/app.ico"
         Width="920" Height="600"
         MinWidth="820" MinHeight="520"
         WindowStartupLocation="CenterScreen"
@@ -50,11 +51,15 @@
           <Button x:Name="BtnDelAction" Content="删除" Click="OnDeleteAction" />
           <Button x:Name="BtnUp" Content="上移" Click="OnMoveUp" />
           <Button x:Name="BtnDown" Content="下移" Click="OnMoveDown" />
+          <Button x:Name="BtnCopy" Content="复制" Click="OnCopyAction" ToolTip.Tip="复制选中的动作，可切到其他页面粘贴" />
+          <Button x:Name="BtnCut" Content="剪切" Click="OnCutAction" ToolTip.Tip="剪切选中的动作，可切到其他页面粘贴" />
+          <Button x:Name="BtnPaste" Content="粘贴" Click="OnPasteAction" ToolTip.Tip="粘贴到当前页面（选中动作后插入其下方，否则追加到末尾）" />
         </StackPanel>
       </DockPanel>
 
       <Border Grid.Row="2" Background="#15171D" CornerRadius="10" Padding="8">
         <ListBox x:Name="ActionsList" Background="Transparent" BorderThickness="0"
+                 SelectionChanged="OnActionSelectionChanged"
                  DoubleTapped="OnActionDoubleTapped" />
       </Border>
 

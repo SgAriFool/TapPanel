@@ -14,22 +14,17 @@
         TransparencyLevelHint="Transparent"
         FontFamily="Microsoft YaHei UI, Segoe UI, $Default">
   <Window.Styles>
-    <Style Selector="Button.action">
+    <Style Selector="Border.action">
       <Setter Property="Width" Value="110" />
       <Setter Property="Height" Value="82" />
       <Setter Property="Margin" Value="3" />
       <Setter Property="Padding" Value="6" />
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Background" Value="#1FFFFFFF" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
     </Style>
-    <Style Selector="Button.action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Border.action:pointerover">
       <Setter Property="Background" Value="#3D4C8DFF" />
-    </Style>
-    <Style Selector="Button.action:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#664C8DFF" />
     </Style>
     <Style Selector="Button.tab">
       <Setter Property="Padding" Value="10,3" />
@@ -39,6 +34,7 @@
       <Setter Property="Foreground" Value="#B3FFFFFF" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.tab.active">
       <Setter Property="Background" Value="#4C8DFF" />
@@ -46,45 +42,80 @@
     </Style>
   </Window.Styles>
 
-  <Border Background="{StaticResource PanelBg}"
-          BorderBrush="{StaticResource PanelBorder}"
-          BorderThickness="1"
-          CornerRadius="14"
-          Padding="14,12,14,10">
-    <StackPanel Spacing="8">
-      <!-- 顶部：当前应用 + 页面标签 + 管理入口 -->
-      <DockPanel LastChildFill="True">
-        <TextBlock DockPanel.Dock="Left" x:Name="AppTitle" FontSize="13" FontWeight="SemiBold"
-                   VerticalAlignment="Center" Foreground="#E6FFFFFF" Text="TapPanel" />
-        <Button DockPanel.Dock="Right" x:Name="BtnManage" Content="管理" Classes="tab"
-                Margin="8,0,0,0" VerticalAlignment="Center" Click="OnManageClick"
-                ToolTip.Tip="管理页面和动作按钮（增删改）" />
-        <StackPanel x:Name="PageTabs" Orientation="Horizontal" Spacing="4"
-                    HorizontalAlignment="Right" VerticalAlignment="Center" />
-      </DockPanel>
+  <Grid>
+    <Border x:Name="PanelRoot"
+            Background="{StaticResource PanelBg}"
+            BorderBrush="{StaticResource PanelBorder}"
+            BorderThickness="1"
+            CornerRadius="14"
+            Padding="14,12,14,10"
+            Cursor="SizeAll"
+            PointerPressed="OnPanelPointerPressed"
+            PointerMoved="OnPanelPointerMoved"
+            PointerReleased="OnPanelPointerReleased">
+      <StackPanel Spacing="8">
+        <!-- 顶部：当前应用 / 页面 + 粘贴、添加、管理入口 -->
+        <DockPanel LastChildFill="True">
+          <TextBlock DockPanel.Dock="Left" x:Name="AppTitle" FontSize="13" FontWeight="SemiBold"
+                     VerticalAlignment="Center" Foreground="#E6FFFFFF" Text="TapPanel" />
+          <Button DockPanel.Dock="Right" x:Name="BtnManage" Content="管理" Classes="tab"
+                  Margin="6,0,0,0" VerticalAlignment="Center" Click="OnManageClick"
+                  ToolTip.Tip="管理页面和动作按钮（增删改）" />
+          <Button DockPanel.Dock="Right" x:Name="BtnAdd" Content="＋ 添加" Classes="tab"
+                  Margin="6,0,0,0" VerticalAlignment="Center" Click="OnAddClick"
+                  ToolTip.Tip="直接在当前页添加动作按钮" />
+          <Button DockPanel.Dock="Right" x:Name="BtnPaste" Content="粘贴" Classes="tab"
+                  Margin="6,0,0,0" VerticalAlignment="Center" Click="OnPasteClick" IsVisible="False"
+                  ToolTip.Tip="把复制或剪切的动作粘贴到当前页面" />
+        </DockPanel>
 
-      <!-- 动作按钮 -->
-      <ItemsControl x:Name="ActionsHost">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <WrapPanel Orientation="Horizontal" />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="core:ActionItem">
-            <Button Classes="action" Click="OnActionClick">
-              <StackPanel Spacing="4" HorizontalAlignment="Center">
-                <TextBlock Text="{Binding Glyph}" FontSize="24" HorizontalAlignment="Center" />
-                <TextBlock Text="{Binding Title}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
-                           HorizontalAlignment="Center" Foreground="#F2FFFFFF" MaxWidth="96" />
-              </StackPanel>
-            </Button>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+        <!-- 动作按钮：左键执行，按住拖动排序，右键编辑/删除/复制/剪切 -->
+        <ItemsControl x:Name="ActionsHost">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="core:ActionItem">
+              <Border Classes="action" PointerPressed="OnActionPointerPressed"
+                      PointerMoved="OnActionPointerMoved" PointerReleased="OnActionPointerReleased"
+                      ToolTip.Tip="左键执行 · 按住拖动排序 · 右键编辑 / 删除 / 复制 / 剪切">
+                <StackPanel Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Glyph}" FontSize="24" FontFamily="Segoe UI Emoji"
+                             HorizontalAlignment="Center" />
+                  <TextBlock Text="{Binding Title}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
+                             HorizontalAlignment="Center" Foreground="#F2FFFFFF" MaxWidth="96" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
-      <TextBlock x:Name="StatusText" FontSize="11" Foreground="{StaticResource MutedText}"
-                 Text="再次按唤起键或点击面板外收起 · 右上角「管理」可增删页面和动作" />
-    </StackPanel>
-  </Border>
+        <TextBlock x:Name="StatusText" FontSize="11" Foreground="{StaticResource MutedText}"
+                   TextWrapping="Wrap"
+                   Text="拖动面板空白处可移动 · 拖动动作可排序 · 右键动作可编辑 / 删除 / 复制 / 剪切" />
+      </StackPanel>
+    </Border>
+
+    <!-- 右键动作后的内嵌操作层（不依赖弹出窗口，避免点击面板外自动收起） -->
+    <Border x:Name="MenuOverlay" IsVisible="False" Background="#77000000"
+            CornerRadius="14" PointerPressed="OnMenuOverlayPressed">
+      <Border Background="#232632" BorderBrush="#33FFFFFF" BorderThickness="1"
+              CornerRadius="10" Padding="16,12" MaxWidth="400"
+              HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="12">
+          <TextBlock x:Name="ActionMenuTitle" Foreground="#F2FFFFFF" FontSize="13"
+                     TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+            <Button Content="编辑" Classes="accent" Click="OnMenuEditClick" />
+            <Button Content="复制" Click="OnMenuCopyClick" />
+            <Button Content="剪切" Click="OnMenuCutClick" />
+            <Button Content="确认删除" Click="OnMenuDeleteClick" />
+            <Button Content="取消" Click="OnMenuCancelClick" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Grid>
 </Window>

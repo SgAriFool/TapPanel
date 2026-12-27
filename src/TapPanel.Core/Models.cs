@@ -9,9 +9,6 @@ public class AppConfig
     /// <summary>是否开机自启。</summary>
     public bool RunAtStartup { get; set; }
 
-    /// <summary>面板是否显示页面切换标签。</summary>
-    public bool ShowPageTabs { get; set; } = true;
-
     /// <summary>所有页面（按应用分页）。</summary>
     public List<ActionPage> Pages { get; set; } = new();
 
@@ -216,6 +213,19 @@ public class ActionItem
     public string Glyph { get; set; } = "⚡";
 
     public List<ActionStep> Steps { get; set; } = new();
+
+    /// <summary>深拷贝动作（用于复制/剪切/粘贴），步骤与参数字典互不影响。</summary>
+    public ActionItem Clone()
+    {
+        var copy = new ActionItem { Title = Title, Glyph = Glyph };
+        foreach (var s in Steps)
+        {
+            var step = new ActionStep { Type = s.Type };
+            foreach (var kv in s.Args) step.Args[kv.Key] = kv.Value;
+            copy.Steps.Add(step);
+        }
+        return copy;
+    }
 
     public static ActionStep KeysStep(string keys) => new() { Type = "keys", Args = { ["keys"] = keys } };
 

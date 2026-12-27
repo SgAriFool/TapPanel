@@ -146,10 +146,13 @@ public static class StepTypeRegistry
             Describe = step => $"打开 {Shorten(step.Get("target"))}",
             Execute = (step, _) =>
             {
-                var target = TemplateEngine.Expand(step.Get("target")).Trim();
+                var target = TemplateEngine.Expand(step.Get("target")).Trim().Trim('"');
                 if (target.Length == 0) return Task.FromResult<string?>(null);
                 try
                 {
+                    // 目标程序已经在运行时直接激活已有窗口，避免重复启动（也能避开重复的权限提示）
+                    if (TryActivateExistingWindow(target))
+                        return Task.FromResult<string?>(null);
                     Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
                     return Task.FromResult<string?>(null);
                 }
@@ -236,6 +239,67 @@ public static class StepTypeRegistry
             },
         });
 
+    }
+
+    /// <summary>
+    /// 打开类步骤的前置检查：目标是程序名 / 程序路径且已有同名进程带主窗口时，直接恢复并置前该窗口，
+    /// 不再启动新进程（避免重复实例，也能避开某些需要管理员权限的程序再次弹出 UAC）。
+    /// </summary>
+    private static bool TryActivateExistingWindow(string target)
+    {
+        if (target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            target.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            target.Contains("://"))
+            return false;
+
+        string? processName = null;
+        if (target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            processName = Path.GetFileNameWithoutExtension(target);
+        else if (!target.Contains('\\') && !target.Contains('/') && !target.Contains('.'))
+            processName = target;
+        if (string.IsNullOrWhiteSpace(processName)) return false;
+
+        // 应用私有唤出策略（如托盘驻留、需提权的程序）集中在 AppActivators 注册表中
+        if (AppActivators.TryActivate(processName))
+            return true;
+
+        foreach (var process in Process.GetProcessesByName(processName))
+        {
+            try
+            {
+                var handle = FindProcessWindow(process.Id);
+                if (handle == IntPtr.Zero) continue;
+                Native.ShowWindow(handle, Native.SW_RESTORE);
+                Native.SetForegroundWindow(handle);
+                return true;
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+        return false;
+    }
+
+    /// <summary>优先查找可见窗口；没有时也检查托盘驻留应用隐藏起来的主窗口（要求有标题，跳过消息/IME 辅助窗口）。</summary>
+    private static IntPtr FindProcessWindow(int processId)
+    {
+        IntPtr best = IntPtr.Zero;
+        int bestScore = 0;
+        Native.EnumWindows((hWnd, _) =>
+        {
+            Native.GetWindowThreadProcessId(hWnd, out uint pid);
+            if (pid != (uint)processId) return true;
+            if (Native.GetWindowTextLengthW(hWnd) <= 0) return true;
+            int score = Native.IsWindowVisible(hWnd) ? 100 : 50;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = hWnd;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return best;
     }
 
     /// <summary>把文本写入剪贴板并发送 Ctrl+V，随后还原原剪贴板文本。</summary>

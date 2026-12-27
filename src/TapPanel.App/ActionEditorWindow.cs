@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
 using TapPanel.Core;
 
 namespace TapPanel.App;
@@ -13,7 +14,12 @@ namespace TapPanel.App;
 public class ActionEditorWindow : Window
 {
     private readonly TextBox _txtTitle = new() { Watermark = "按钮上显示的名称，如 刷新页面" };
-    private readonly TextBox _txtGlyph = new() { Watermark = "emoji 或单字符，如 ⚡ ↻ 🕒", Width = 200 };
+    private readonly TextBox _txtGlyph = new()
+    {
+        Watermark = "emoji 或单字符，如 ⚡ ↻ 🕒",
+        Width = 200,
+        FontFamily = new FontFamily("Segoe UI Emoji, Microsoft YaHei UI, Segoe UI"),
+    };
     private readonly StackPanel _stepsPanel = new() { Spacing = 10 };
     private readonly TextBlock _hint = new()
     {
@@ -30,6 +36,7 @@ public class ActionEditorWindow : Window
     public ActionEditorWindow(ActionItem? existing)
     {
         Title = existing == null ? "添加动作" : "编辑动作";
+        Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://TapPanel/Assets/app.ico")));
         Width = 640;
         MaxHeight = 760;
         SizeToContent = SizeToContent.Height;

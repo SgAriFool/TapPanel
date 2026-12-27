@@ -196,7 +196,7 @@ public partial class App : Application
         if (_panel == null) return;
         Dispatcher.UIThread.Post(() =>
         {
-            if (_panel.IsVisible && !_panel.ContainsScreenPoint(px, py))
+            if (_panel.IsVisible && !_panel.IsDragging && !_panel.ContainsScreenPoint(px, py))
                 _panel.Hide();
         });
     }
@@ -222,7 +222,7 @@ public partial class App : Application
         if (!string.Equals(process, "tappanel", StringComparison.OrdinalIgnoreCase))
             _lastProcess = process;
         var page = ForegroundApp.ResolvePage(_config, _lastProcess);
-        _panel.ShowFor(page, _lastProcess, FriendlyName(_lastProcess));
+        _panel.ShowFor(page, FriendlyName(_lastProcess));
     }
 
     private static string FriendlyName(string process) => process switch

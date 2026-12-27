@@ -33,7 +33,7 @@ public partial class SettingsWindow : Window
                 break;
         }
         ChkStartup.IsChecked = config.RunAtStartup;
-        ChkTabs.IsChecked = config.ShowPageTabs;
+
 
         ShortcutBox.PointerPressed += (_, _) => StartCapture();
         ShortcutBox.KeyDown += OnShortcutKeyDown;
@@ -175,7 +175,6 @@ public partial class SettingsWindow : Window
 
         _config.Trigger = trigger;
         _config.RunAtStartup = ChkStartup.IsChecked == true;
-        _config.ShowPageTabs = ChkTabs.IsChecked == true;
         ConfigStore.Save(_config);
         StartupManager.Set(_config.RunAtStartup);
         Saved?.Invoke();

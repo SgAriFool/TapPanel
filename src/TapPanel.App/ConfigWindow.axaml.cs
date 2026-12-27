@@ -18,6 +18,7 @@ namespace TapPanel.App;
 public partial class ConfigWindow : Window
 {
     private readonly AppConfig _config;
+
     private readonly ObservableCollection<ActionPage> _pages = new();
     private ActionPage? _page;
     private bool _loading;
@@ -62,7 +63,13 @@ public partial class ConfigWindow : Window
                 Margin = new Thickness(0, 2),
                 Children =
                 {
-                    new TextBlock { Text = a.Glyph, FontSize = 20, VerticalAlignment = VerticalAlignment.Center },
+                    new TextBlock
+                    {
+                        Text = a.Glyph,
+                        FontSize = 20,
+                        FontFamily = new FontFamily("Segoe UI Emoji, Microsoft YaHei UI, Segoe UI"),
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
                     new TextBlock { [Grid.ColumnProperty] = 1, Text = a.Title, FontSize = 14, VerticalAlignment = VerticalAlignment.Center },
                     new TextBlock
                     {
@@ -253,9 +260,10 @@ public partial class ConfigWindow : Window
         var selected = ActionsList.SelectedItem as ActionItem;
         int idx = selected != null && _page != null ? _page.Actions.IndexOf(selected) : -1;
         BtnAddAction.IsEnabled = hasPage;
-        BtnEditAction.IsEnabled = BtnDelAction.IsEnabled = selected != null;
+        BtnEditAction.IsEnabled = BtnDelAction.IsEnabled = BtnCopy.IsEnabled = BtnCut.IsEnabled = selected != null;
         BtnUp.IsEnabled = idx > 0;
         BtnDown.IsEnabled = idx >= 0 && _page != null && idx < _page.Actions.Count - 1;
+        BtnPaste.IsEnabled = hasPage && ActionClipboard.HasItems;
     }
 
     private void RefreshActions(ActionItem? select = null)
@@ -265,6 +273,45 @@ public partial class ConfigWindow : Window
         ActionsList.ItemsSource = _page.Actions;
         ActionsList.SelectedItem = select;
         UpdateActionButtons();
+    }
+
+    private void OnCopyAction(object? sender, RoutedEventArgs e)
+    {
+        if (ActionsList.SelectedItem is not ActionItem item) return;
+        ActionClipboard.Set(item);
+        UpdateActionButtons();
+        TxtHint.Text = $"已复制动作「{item.Title}」，切换到目标页面后点「粘贴」即可。";
+    }
+
+    private void OnCutAction(object? sender, RoutedEventArgs e)
+    {
+        if (_page == null || ActionsList.SelectedItem is not ActionItem item) return;
+        ActionClipboard.Set(item);
+        _page.Actions.Remove(item);
+        RefreshActions();
+        TxtHint.Text = $"已剪切动作「{item.Title}」，切换到目标页面后点「粘贴」即可。";
+    }
+
+    private void OnPasteAction(object? sender, RoutedEventArgs e)
+    {
+        if (_page == null || !ActionClipboard.HasItems) return;
+        var clones = ActionClipboard.PasteClones();
+
+        int insertAt = _page.Actions.Count;
+        if (ActionsList.SelectedItem is ActionItem current)
+        {
+            int idx = _page.Actions.IndexOf(current);
+            if (idx >= 0) insertAt = idx + 1;
+        }
+
+        ActionItem? last = null;
+        foreach (var clone in clones)
+        {
+            last = clone;
+            _page.Actions.Insert(insertAt++, last);
+        }
+        RefreshActions(last);
+        TxtHint.Text = $"已粘贴 {clones.Count} 个动作到「{_page.Name}」，点击保存后生效。";
     }
 
     private void OnAddAction(object? sender, RoutedEventArgs e)
@@ -280,6 +327,8 @@ public partial class ConfigWindow : Window
         };
         editor.Show();
     }
+
+    private void OnActionSelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdateActionButtons();
 
     private void OnEditAction(object? sender, RoutedEventArgs e) => EditSelected();
 

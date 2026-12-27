@@ -3,6 +3,7 @@
         xmlns:core="using:TapPanel.Core"
         x:Class="TapPanel.App.BatchRenameWindow"
         Title="批量重命名"
+        Icon="/Assets/app.ico"
         Width="680" Height="560"
         MinWidth="600" MinHeight="480"
         WindowStartupLocation="CenterScreen"
