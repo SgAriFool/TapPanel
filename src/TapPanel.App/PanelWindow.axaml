@@ -13,6 +13,21 @@
         Background="Transparent"
         TransparencyLevelHint="Transparent"
         FontFamily="Microsoft YaHei UI, Segoe UI, $Default">
+  <Window.Resources>
+    <DataTemplate x:Key="ActionTemplate" x:DataType="core:ActionItem">
+      <Border Classes="action" PointerPressed="OnActionPointerPressed"
+              PointerMoved="OnActionPointerMoved" PointerReleased="OnActionPointerReleased"
+              ToolTip.Tip="左键执行 · 按住拖动排序 · 右键编辑 / 删除 / 复制 / 剪切">
+        <StackPanel Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Glyph}" FontSize="24" FontFamily="Segoe UI Emoji"
+                     HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding Title}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
+                     HorizontalAlignment="Center" Foreground="#F2FFFFFF" MaxWidth="96" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </Window.Resources>
+
   <Window.Styles>
     <Style Selector="Border.action">
       <Setter Property="Width" Value="110" />
@@ -36,9 +51,11 @@
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
-    <Style Selector="Button.tab.active">
-      <Setter Property="Background" Value="#4C8DFF" />
-      <Setter Property="Foreground" Value="White" />
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#B3FFFFFF" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
   </Window.Styles>
 
@@ -54,43 +71,57 @@
             PointerMoved="OnPanelPointerMoved"
             PointerReleased="OnPanelPointerReleased">
       <StackPanel Spacing="8">
-        <!-- 顶部：当前应用 / 页面 + 粘贴、添加、管理入口 -->
+        <!-- 顶部：当前应用 + 设置、管理入口 -->
         <DockPanel LastChildFill="True">
           <TextBlock DockPanel.Dock="Left" x:Name="AppTitle" FontSize="13" FontWeight="SemiBold"
                      VerticalAlignment="Center" Foreground="#E6FFFFFF" Text="TapPanel" />
           <Button DockPanel.Dock="Right" x:Name="BtnManage" Content="管理" Classes="tab"
                   Margin="6,0,0,0" VerticalAlignment="Center" Click="OnManageClick"
-                  ToolTip.Tip="管理页面和动作按钮（增删改）" />
-          <Button DockPanel.Dock="Right" x:Name="BtnAdd" Content="＋ 添加" Classes="tab"
-                  Margin="6,0,0,0" VerticalAlignment="Center" Click="OnAddClick"
-                  ToolTip.Tip="直接在当前页添加动作按钮" />
-          <Button DockPanel.Dock="Right" x:Name="BtnPaste" Content="粘贴" Classes="tab"
-                  Margin="6,0,0,0" VerticalAlignment="Center" Click="OnPasteClick" IsVisible="False"
-                  ToolTip.Tip="把复制或剪切的动作粘贴到当前页面" />
+                  ToolTip.Tip="管理通用页与各应用专属页的动作按钮" />
+          <Button DockPanel.Dock="Right" x:Name="BtnSettings" Content="设置" Classes="tab"
+                  Margin="6,0,0,0" VerticalAlignment="Center" Click="OnSettingsClick"
+                  ToolTip.Tip="自定义呼出方式（鼠标中键 / 侧键 / 键盘快捷键）、开机自启" />
         </DockPanel>
 
-        <!-- 动作按钮：左键执行，按住拖动排序，右键编辑/删除/复制/剪切 -->
-        <ItemsControl x:Name="ActionsHost">
+        <!-- 上半部分：通用动作，任何场景都显示 -->
+        <DockPanel LastChildFill="True">
+          <TextBlock DockPanel.Dock="Left" Classes="section" Text="通用 · 任何场景" />
+          <Button DockPanel.Dock="Right" x:Name="BtnPasteCommon" Content="粘贴" Classes="tab"
+                  Margin="4,0,0,0" VerticalAlignment="Center" Click="OnPasteCommonClick" IsVisible="False"
+                  ToolTip.Tip="把复制或剪切的动作粘贴到通用页" />
+          <Button DockPanel.Dock="Right" x:Name="BtnAddCommon" Content="＋ 添加" Classes="tab"
+                  Margin="4,0,0,0" VerticalAlignment="Center" Click="OnAddCommonClick"
+                  ToolTip.Tip="添加动作到通用页（任何场景都可用）" />
+        </DockPanel>
+        <ItemsControl x:Name="CommonActionsHost" ItemTemplate="{StaticResource ActionTemplate}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
               <WrapPanel Orientation="Horizontal" />
             </ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="core:ActionItem">
-              <Border Classes="action" PointerPressed="OnActionPointerPressed"
-                      PointerMoved="OnActionPointerMoved" PointerReleased="OnActionPointerReleased"
-                      ToolTip.Tip="左键执行 · 按住拖动排序 · 右键编辑 / 删除 / 复制 / 剪切">
-                <StackPanel Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Glyph}" FontSize="24" FontFamily="Segoe UI Emoji"
-                             HorizontalAlignment="Center" />
-                  <TextBlock Text="{Binding Title}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
-                             HorizontalAlignment="Center" Foreground="#F2FFFFFF" MaxWidth="96" />
-                </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
         </ItemsControl>
+
+        <Border Height="1" Background="#26FFFFFF" Margin="0,2,0,0" />
+
+        <!-- 下半部分：当前应用专属动作 -->
+        <DockPanel LastChildFill="True">
+          <TextBlock DockPanel.Dock="Left" x:Name="ProcessHeader" Classes="section" Text="当前应用 · 专属" />
+          <Button DockPanel.Dock="Right" x:Name="BtnPasteProcess" Content="粘贴" Classes="tab"
+                  Margin="4,0,0,0" VerticalAlignment="Center" Click="OnPasteProcessClick" IsVisible="False"
+                  ToolTip.Tip="把复制或剪切的动作粘贴到当前应用专属页" />
+          <Button DockPanel.Dock="Right" x:Name="BtnAddProcess" Content="＋ 添加" Classes="tab"
+                  Margin="4,0,0,0" VerticalAlignment="Center" Click="OnAddProcessClick"
+                  ToolTip.Tip="添加动作到当前应用的专属页" />
+        </DockPanel>
+        <ItemsControl x:Name="ProcessActionsHost" ItemTemplate="{StaticResource ActionTemplate}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+        </ItemsControl>
+        <TextBlock x:Name="ProcessEmptyHint" FontSize="12" Foreground="#99FFFFFF" TextWrapping="Wrap"
+                   Text="当前应用还没有专属动作；可在右上角「管理」里为它新建页面并填写进程名。" />
 
         <TextBlock x:Name="StatusText" FontSize="11" Foreground="{StaticResource MutedText}"
                    TextWrapping="Wrap"

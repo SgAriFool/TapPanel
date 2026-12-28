@@ -9,20 +9,26 @@ namespace TapPanel.App;
 
 /// <summary>
 /// 无边框、不抢占焦点的浮动面板。点击动作后先隐藏面板，再把按键/文本发送给原前台窗口。
+/// 面板分上下两块：上半部分是任何场景都可用的通用动作，下半部分随当前前台应用切换专属动作。
 /// </summary>
 public partial class PanelWindow : Window
 {
     private AppConfig _config = new();
-    private ActionPage? _currentPage;
+    private ActionPage? _commonPage;
+    private ActionPage? _processPage;
+    private string _appTitle = "";
     private readonly ActionExecutor _executor;
     private bool _dragging;
     private PixelPoint _dragStartPosition;
     private int _dragStartCursorX;
     private int _dragStartCursorY;
     private ActionItem? _menuTarget;
+    private ActionPage? _menuPage;
 
     // 动作按钮的左键按下 / 拖动排序状态
     private ActionItem? _pressItem;
+    private ActionPage? _pressPage;
+    private ItemsControl? _pressHost;
     private Control? _pressButton;
     private Point _pressStartPoint;
     private bool _pressPending;
@@ -33,8 +39,11 @@ public partial class PanelWindow : Window
     /// <summary>动作执行结果 / 失败提示，由 App 显示 Toast。</summary>
     public event Action<string, string>? NotifyRequested;
 
-    /// <summary>点击面板右上角「管理」时触发，由 App 打开动作管理窗口。</summary>
+    /// <summary>点击顶部「管理」时触发，由 App 打开动作管理窗口。</summary>
     public event Action? ManageRequested;
+
+    /// <summary>点击顶部「设置」时触发，由 App 打开设置窗口（自定义呼出方式等）。</summary>
+    public event Action? SettingsRequested;
 
     /// <summary>是否正在拖动面板（拖动时点击面板外不自动收起）。</summary>
     public bool IsDragging => _dragging;
@@ -51,20 +60,26 @@ public partial class PanelWindow : Window
     public void SetConfig(AppConfig config)
     {
         _config = config;
-        if (_currentPage != null)
-        {
-            var refreshed = config.Pages.FirstOrDefault(p => p.Id == _currentPage.Id) ?? _currentPage;
-            LoadPage(refreshed);
-        }
+        if (_commonPage == null) return;
+        var commonId = _commonPage.Id;
+        var processId = _processPage?.Id;
+        _commonPage = config.Pages.FirstOrDefault(p => p.Id == commonId)
+                      ?? config.Pages.FirstOrDefault(p => p.IsDefault)
+                      ?? config.Pages.FirstOrDefault();
+        _processPage = processId == null ? null : config.Pages.FirstOrDefault(p => p.Id == processId);
+        if (ReferenceEquals(_processPage, _commonPage)) _processPage = null;
+        LoadSections();
     }
 
-    /// <summary>显示面板并定位到鼠标中心。</summary>
-    public void ShowFor(ActionPage page, string appTitle)
+    /// <summary>显示面板并定位到鼠标中心。commonPage 恒显示在上半部分，processPage 为当前应用专属页（可为空）。</summary>
+    public void ShowFor(ActionPage commonPage, ActionPage? processPage, string appTitle)
     {
         EndActionPress(null);
         CloseActionMenu();
-        AppTitle.Text = string.IsNullOrEmpty(appTitle) ? page.Name : $"{appTitle}  ·  {page.Name}";
-        LoadPage(page);
+        _commonPage = commonPage;
+        _processPage = ReferenceEquals(processPage, commonPage) ? null : processPage;
+        _appTitle = appTitle;
+        LoadSections();
         ShowAndPosition();
     }
 
@@ -76,13 +91,26 @@ public partial class PanelWindow : Window
         return true;
     }
 
-    private void LoadPage(ActionPage page)
+    private void LoadSections()
     {
-        _currentPage = page;
-        ActionsHost.ItemsSource = page.Actions;
-        BtnPaste.IsVisible = ActionClipboard.HasItems;
-        StatusText.Text = page.Actions.Count == 0
-            ? "此页还没有动作，点右上角「＋ 添加」直接创建"
+        var title = string.IsNullOrWhiteSpace(_appTitle) ? "当前应用" : _appTitle;
+        AppTitle.Text = title;
+        ProcessHeader.Text = _processPage == null ? $"{title} · 暂无专属动作" : $"{title} · {_processPage.Name}";
+
+        CommonActionsHost.ItemsSource = _commonPage?.Actions;
+        ProcessActionsHost.ItemsSource = _processPage?.Actions;
+        ProcessActionsHost.IsVisible = _processPage != null;
+        ProcessEmptyHint.IsVisible = _processPage == null;
+
+        BtnAddCommon.IsEnabled = _commonPage != null;
+        BtnAddProcess.IsVisible = _processPage != null;
+        bool hasClip = ActionClipboard.HasItems;
+        BtnPasteCommon.IsVisible = hasClip && _commonPage != null;
+        BtnPasteProcess.IsVisible = hasClip && _processPage != null;
+
+        int count = (_commonPage?.Actions.Count ?? 0) + (_processPage?.Actions.Count ?? 0);
+        StatusText.Text = count == 0
+            ? "还没有动作，点区块右上角「＋ 添加」直接创建"
             : "拖动面板空白处可移动 · 拖动动作可排序 · 右键动作可编辑 / 删除 / 复制 / 剪切";
     }
 
@@ -90,6 +118,12 @@ public partial class PanelWindow : Window
     {
         Hide();
         ManageRequested?.Invoke();
+    }
+
+    private void OnSettingsClick(object? sender, RoutedEventArgs e)
+    {
+        Hide();
+        SettingsRequested?.Invoke();
     }
 
     // ---------------- 拖动面板 ----------------
@@ -141,17 +175,40 @@ public partial class PanelWindow : Window
         return false;
     }
 
+    /// <summary>根据动作按钮所在的列表判断它属于通用页还是当前应用专属页。</summary>
+    private ActionPage? ResolvePage(Visual? visual, out ItemsControl? host)
+    {
+        host = null;
+        for (var v = visual; v != null; v = v.GetVisualParent())
+        {
+            if (ReferenceEquals(v, CommonActionsHost))
+            {
+                host = CommonActionsHost;
+                return _commonPage;
+            }
+            if (ReferenceEquals(v, ProcessActionsHost))
+            {
+                host = ProcessActionsHost;
+                return _processPage;
+            }
+        }
+        return null;
+    }
+
     // ---------------- 动作按钮：左键执行 / 按住拖动排序 / 右键菜单 ----------------
 
     private void OnActionPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (sender is not Control control || control.DataContext is not ActionItem item) return;
+        var page = ResolvePage(control, out var host);
+        if (page == null) return;
         var point = e.GetCurrentPoint(this);
 
         if (point.Properties.IsRightButtonPressed)
         {
             e.Handled = true;
             _menuTarget = item;
+            _menuPage = page;
             ActionMenuTitle.Text = $"动作「{item.Title}」";
             MenuOverlay.IsVisible = true;
             return;
@@ -160,6 +217,8 @@ public partial class PanelWindow : Window
 
         e.Handled = true;
         _pressItem = item;
+        _pressPage = page;
+        _pressHost = host;
         _pressButton = control;
         _pressStartPoint = e.GetPosition(this);
         _pressPending = true;
@@ -189,6 +248,8 @@ public partial class PanelWindow : Window
     private void OnActionPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
         var item = _pressItem;
+        var page = _pressPage;
+        var host = _pressHost;
         bool pending = _pressPending;
         bool reorder = _reordering;
         var pos = e.GetPosition(this);
@@ -196,7 +257,7 @@ public partial class PanelWindow : Window
 
         if (!pending || item == null) return;
         if (reorder)
-            MoveActionToPointer(item, pos);
+            MoveActionToPointer(item, page, host, pos);
         else
             ExecuteAction(item);
     }
@@ -207,24 +268,25 @@ public partial class PanelWindow : Window
         _pressPending = false;
         _reordering = false;
         _pressItem = null;
+        _pressPage = null;
+        _pressHost = null;
         _pressButton = null;
         pointer?.Capture(null);
     }
 
-    private void MoveActionToPointer(ActionItem item, Point pos)
+    private void MoveActionToPointer(ActionItem item, ActionPage? page, ItemsControl? host, Point pos)
     {
-        if (_currentPage == null) return;
-        var page = _currentPage;
+        if (page == null || host == null) return;
         int from = page.Actions.IndexOf(item);
         if (from < 0) return;
 
-        var buttons = ActionsHost.GetVisualDescendants()
+        var buttons = host.GetVisualDescendants()
             .OfType<Border>()
             .Where(b => b.Classes.Contains("action") && b.DataContext is ActionItem)
             .ToList();
         if (buttons.Count == 0)
         {
-            LoadPage(page);
+            LoadSections();
             return;
         }
 
@@ -248,7 +310,7 @@ public partial class PanelWindow : Window
         }
         if (hovered < 0)
         {
-            LoadPage(page);
+            LoadSections();
             return;
         }
 
@@ -258,15 +320,15 @@ public partial class PanelWindow : Window
         insertPos = Math.Clamp(insertPos, 0, page.Actions.Count - 1);
         if (insertPos == from)
         {
-            LoadPage(page);
+            LoadSections();
             return;
         }
 
         page.Actions.RemoveAt(from);
         page.Actions.Insert(insertPos, item);
         ConfigStore.Save(_config);
-        LoadPage(page);
-        NotifyRequested?.Invoke("已调整顺序", $"「{item.Title}」已移到第 {insertPos + 1} 位");
+        LoadSections();
+        NotifyRequested?.Invoke("已调整顺序", $"「{item.Title}」已移到「{page.Name}」第 {insertPos + 1} 位");
     }
 
     private async void ExecuteAction(ActionItem item)
@@ -300,8 +362,9 @@ public partial class PanelWindow : Window
     private void OnMenuEditClick(object? sender, RoutedEventArgs e)
     {
         var item = _menuTarget;
+        var page = _menuPage;
         CloseActionMenu();
-        if (item != null) OpenEditAction(item);
+        if (item != null) OpenEditAction(page, item);
     }
 
     private void OnMenuCopyClick(object? sender, RoutedEventArgs e)
@@ -310,78 +373,82 @@ public partial class PanelWindow : Window
         CloseActionMenu();
         if (item == null) return;
         ActionClipboard.Set(item);
-        BtnPaste.IsVisible = ActionClipboard.HasItems;
-        NotifyRequested?.Invoke("已复制动作", $"「{item.Title}」已复制，切到目标页面后点右上角「粘贴」。");
+        LoadSections();
+        NotifyRequested?.Invoke("已复制动作", $"「{item.Title}」已复制，切到目标页面后点对应区块右上角的「粘贴」。");
     }
 
     private void OnMenuCutClick(object? sender, RoutedEventArgs e)
     {
         var item = _menuTarget;
+        var page = _menuPage;
         CloseActionMenu();
-        if (item == null || _currentPage == null) return;
-        var page = _currentPage;
+        if (item == null || page == null) return;
         ActionClipboard.Set(item);
         if (!page.Actions.Remove(item)) return;
         ConfigStore.Save(_config);
-        LoadPage(page);
-        NotifyRequested?.Invoke("已剪切动作", $"「{item.Title}」已剪切，切到目标页面后点右上角「粘贴」。");
+        LoadSections();
+        NotifyRequested?.Invoke("已剪切动作", $"「{item.Title}」已剪切，切到目标页面后点对应区块右上角的「粘贴」。");
     }
 
     private void OnMenuDeleteClick(object? sender, RoutedEventArgs e)
     {
         var item = _menuTarget;
+        var page = _menuPage;
         CloseActionMenu();
-        if (item == null || _currentPage == null) return;
+        if (item == null || page == null) return;
 
-        var page = _currentPage;
         if (!page.Actions.Remove(item)) return;
         ConfigStore.Save(_config);
-        LoadPage(page);
+        LoadSections();
         NotifyRequested?.Invoke("已删除动作", $"「{item.Title}」已从「{page.Name}」移除");
     }
 
     private void CloseActionMenu()
     {
         _menuTarget = null;
+        _menuPage = null;
         MenuOverlay.IsVisible = false;
     }
 
     // ---------------- 直接添加 / 编辑 / 粘贴动作 ----------------
 
-    private void OnAddClick(object? sender, RoutedEventArgs e) => OpenAddAction();
+    private void OnAddCommonClick(object? sender, RoutedEventArgs e) => OpenAddAction(_commonPage);
 
-    private void OnPasteClick(object? sender, RoutedEventArgs e)
+    private void OnAddProcessClick(object? sender, RoutedEventArgs e) => OpenAddAction(_processPage);
+
+    private void OnPasteCommonClick(object? sender, RoutedEventArgs e) => PasteInto(_commonPage);
+
+    private void OnPasteProcessClick(object? sender, RoutedEventArgs e) => PasteInto(_processPage);
+
+    private void PasteInto(ActionPage? page)
     {
-        if (_currentPage == null || !ActionClipboard.HasItems) return;
-        var page = _currentPage;
+        if (page == null || !ActionClipboard.HasItems) return;
         var clones = ActionClipboard.PasteClones();
         foreach (var clone in clones) page.Actions.Add(clone);
         ConfigStore.Save(_config);
-        LoadPage(page);
+        LoadSections();
         var title = clones.Count == 1 ? $"「{clones[0].Title}」" : $"{clones.Count} 个动作";
         NotifyRequested?.Invoke("已粘贴动作", $"{title}已添加到「{page.Name}」末尾");
     }
 
-    private void OpenAddAction()
+    private void OpenAddAction(ActionPage? page)
     {
-        if (_currentPage == null) return;
-        var page = _currentPage;
+        if (page == null) return;
         Hide();
         var editor = new ActionEditorWindow(null);
         editor.Saved += item =>
         {
             page.Actions.Add(item);
             ConfigStore.Save(_config);
-            LoadPage(page);
+            LoadSections();
             NotifyRequested?.Invoke("已添加动作", $"「{item.Title}」已保存到「{page.Name}」");
         };
         editor.Show();
     }
 
-    private void OpenEditAction(ActionItem item)
+    private void OpenEditAction(ActionPage? page, ActionItem item)
     {
-        if (_currentPage == null) return;
-        var page = _currentPage;
+        if (page == null) return;
         int idx = page.Actions.IndexOf(item);
         if (idx < 0) return;
 
@@ -391,7 +458,7 @@ public partial class PanelWindow : Window
         {
             if (idx < page.Actions.Count) page.Actions[idx] = updated;
             ConfigStore.Save(_config);
-            LoadPage(page);
+            LoadSections();
             NotifyRequested?.Invoke("已修改动作", $"「{updated.Title}」已保存");
         };
         editor.Show();

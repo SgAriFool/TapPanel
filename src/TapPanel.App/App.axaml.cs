@@ -42,6 +42,7 @@ public partial class App : Application
             _panel.SetConfig(_config);
             _panel.BatchRequested += OpenBatchWindow;
             _panel.ManageRequested += OpenConfigWindow;
+            _panel.SettingsRequested += OpenSettings;
             _panel.NotifyRequested += (title, message) =>
                 Dispatcher.UIThread.Post(() => ShowToast(title, message));
 
@@ -56,7 +57,7 @@ public partial class App : Application
             // 启动成功提示：右下角轻提示，不抢焦点，几秒后自动消失
             DispatcherTimer.RunOnce(
                 () => ShowToast("TapPanel 已启动",
-                    $"按 {TriggerDisplay(_config.Trigger)} 唤出面板，面板右上角「管理」可自定义动作；托盘图标右键可设置或退出。"),
+                    $"按 {TriggerDisplay(_config.Trigger)} 唤出面板，面板右上角「设置」可自定义唤出方式、「管理」可编辑动作；托盘图标右键可设置或退出。"),
                 TimeSpan.FromMilliseconds(600));
         }
         base.OnFrameworkInitializationCompleted();
@@ -221,8 +222,16 @@ public partial class App : Application
         // 前台是本程序自己的窗口时（如第二个实例唤出），沿用上次记录的目标应用
         if (!string.Equals(process, "tappanel", StringComparison.OrdinalIgnoreCase))
             _lastProcess = process;
-        var page = ForegroundApp.ResolvePage(_config, _lastProcess);
-        _panel.ShowFor(page, FriendlyName(_lastProcess));
+        var common = _config.Pages.FirstOrDefault(p => p.IsDefault) ?? _config.Pages.FirstOrDefault();
+        if (common == null) return;
+        ActionPage? processPage = null;
+        if (!string.IsNullOrEmpty(_lastProcess))
+        {
+            processPage = _config.Pages.FirstOrDefault(pg =>
+                !ReferenceEquals(pg, common) &&
+                pg.Processes.Any(p => string.Equals(p, _lastProcess, StringComparison.OrdinalIgnoreCase)));
+        }
+        _panel.ShowFor(common, processPage, FriendlyName(_lastProcess));
     }
 
     private static string FriendlyName(string process) => process switch

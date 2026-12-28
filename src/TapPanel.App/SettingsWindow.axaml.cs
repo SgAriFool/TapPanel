@@ -5,7 +5,7 @@ using TapPanel.Core;
 
 namespace TapPanel.App;
 
-/// <summary>设置窗口：选择/录制唤起方式、开机自启、页面标签开关。</summary>
+/// <summary>设置窗口：选择/录制唤出方式、开机自启。</summary>
 public partial class SettingsWindow : Window
 {
     private readonly AppConfig _config;

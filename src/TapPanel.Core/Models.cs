@@ -198,7 +198,7 @@ public class ActionPage
     /// <summary>匹配的进程名（不带 .exe，不区分大小写）。</summary>
     public List<string> Processes { get; set; } = new();
 
-    /// <summary>是否为兜底页面（没有匹配应用时显示）。</summary>
+    /// <summary>是否为通用页（任何场景都显示在面板上半部分；没有匹配到应用专属页时也作为兜底）。</summary>
     public bool IsDefault { get; set; }
 
     public List<ActionItem> Actions { get; set; } = new();

@@ -92,7 +92,7 @@ public partial class ConfigWindow : Window
     private static string SummarizePage(ActionPage p)
     {
         var parts = new List<string>();
-        if (p.IsDefault) parts.Add("默认页");
+        if (p.IsDefault) parts.Add("通用页");
         if (p.Processes.Count > 0) parts.Add(string.Join(", ", p.Processes));
         parts.Add($"{p.Actions.Count} 个动作");
         return string.Join(" · ", parts);
