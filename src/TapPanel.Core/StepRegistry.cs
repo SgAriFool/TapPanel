@@ -200,6 +200,36 @@ public static class StepTypeRegistry
 
         Register(new StepTypeDefinition
         {
+            Type = "minimize",
+            Label = "最小化当前窗口",
+            Info = _ => "隐藏面板后，最小化执行动作前的前台窗口。",
+            Describe = _ => "最小化当前窗口",
+            Execute = (_, _) =>
+            {
+                var hwnd = Native.GetForegroundWindow();
+                if (hwnd == IntPtr.Zero) return Task.FromResult<string?>("未找到当前窗口");
+                Native.ShowWindow(hwnd, Native.SW_MINIMIZE);
+                return Task.FromResult<string?>(null);
+            },
+        });
+
+        Register(new StepTypeDefinition
+        {
+            Type = "maximize",
+            Label = "最大化 / 还原当前窗口",
+            Info = _ => "隐藏面板后，当前窗口未最大化时最大化，已最大化时还原。",
+            Describe = _ => "最大化 / 还原当前窗口",
+            Execute = (_, _) =>
+            {
+                var hwnd = Native.GetForegroundWindow();
+                if (hwnd == IntPtr.Zero) return Task.FromResult<string?>("未找到当前窗口");
+                Native.ShowWindow(hwnd, Native.IsZoomed(hwnd) ? Native.SW_RESTORE : Native.SW_MAXIMIZE);
+                return Task.FromResult<string?>(null);
+            },
+        });
+
+        Register(new StepTypeDefinition
+        {
             Type = "batch",
             Label = "批量重命名窗口",
             Info = _ => "点击后打开「批量重命名」窗口（处理剪贴板里复制的文件）。",

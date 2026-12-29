@@ -37,7 +37,7 @@
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="12">
             <CheckBox x:Name="ChkDefault" Content="通用页（任何场景都显示在面板上半部分）" Click="OnDefaultChanged" />
-            <TextBlock Text="进程名即任务管理器里的名称，不带 .exe" Foreground="#99FFFFFF" FontSize="12"
+            <TextBlock Text="进程名即任务管理器里的名称，不带 .exe；任务栏可填 taskbar，桌面可填 desktop" Foreground="#99FFFFFF" FontSize="12"
                        VerticalAlignment="Center" />
           </StackPanel>
         </StackPanel>

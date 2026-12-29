@@ -219,6 +219,9 @@ public partial class App : Application
         if (_settings is { IsVisible: true } || _configWin is { IsVisible: true }) return;
 
         var (process, _) = ForegroundApp.Get();
+        // 优先以鼠标所在窗口为目标：自动聚焦该窗口，并按它的进程切换专属页
+        var hovered = ForegroundApp.FocusWindowUnderCursor();
+        if (!string.IsNullOrEmpty(hovered)) process = hovered;
         // 前台是本程序自己的窗口时（如第二个实例唤出），沿用上次记录的目标应用
         if (!string.Equals(process, "tappanel", StringComparison.OrdinalIgnoreCase))
             _lastProcess = process;
@@ -229,9 +232,25 @@ public partial class App : Application
         {
             processPage = _config.Pages.FirstOrDefault(pg =>
                 !ReferenceEquals(pg, common) &&
-                pg.Processes.Any(p => string.Equals(p, _lastProcess, StringComparison.OrdinalIgnoreCase)));
+                pg.Processes.Any(p => string.Equals(NormalizeProcessName(p), _lastProcess, StringComparison.OrdinalIgnoreCase)));
         }
         _panel.ShowFor(common, processPage, FriendlyName(_lastProcess));
+    }
+
+    /// <summary>把页面里填写的进程别名归一化（任务栏 / 桌面等特殊窗口）。</summary>
+    private static string NormalizeProcessName(string name)
+    {
+        var t = name.Trim();
+        if (string.Equals(t, "任务栏", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t, "taskbar", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t, "shell_traywnd", StringComparison.OrdinalIgnoreCase))
+            return "taskbar";
+        if (string.Equals(t, "桌面", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t, "desktop", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t, "progman", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t, "workerw", StringComparison.OrdinalIgnoreCase))
+            return "desktop";
+        return t.ToLowerInvariant();
     }
 
     private static string FriendlyName(string process) => process switch
@@ -241,6 +260,8 @@ public partial class App : Application
         "firefox" => "Firefox",
         "brave" => "Brave",
         "explorer" => "资源管理器",
+        "taskbar" => "任务栏",
+        "desktop" => "桌面",
         "notepad" => "记事本",
         "code" => "VS Code",
         "devenv" => "Visual Studio",

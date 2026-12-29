@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TapPanel.Core;
 
@@ -31,8 +34,30 @@ public partial class PanelWindow : Window
     private ItemsControl? _pressHost;
     private Control? _pressButton;
     private Point _pressStartPoint;
+    private Point _pressPointerOffset;
+    private Point _pressLayoutOrigin;
+    private TranslateTransform? _dragTransform;
     private bool _pressPending;
     private bool _reordering;
+
+    // 拖动中的原始槽位快照（布局坐标）与当前预览目标下标
+    private List<DragSlot>? _dragSlots;
+    private int _previewTarget = -1;
+
+    // 排序完成后的滑动动画
+    private DispatcherTimer? _slideTimer;
+    private List<Border>? _slideBorders;
+
+    // 刚呼出时内容高度可能变化：等新布局完成后再按真实尺寸重新居中一次
+    private bool _positionOnNextLayout;
+
+    private sealed class DragSlot
+    {
+        public ActionItem Item { get; init; } = null!;
+        public Point Center { get; init; }
+        public Rect Bounds { get; init; }
+        public int Row { get; set; }
+    }
 
     public event Action? BatchRequested;
 
@@ -54,6 +79,11 @@ public partial class PanelWindow : Window
         _executor = new ActionExecutor();
         _executor.BatchRequested += () => BatchRequested?.Invoke();
         Deactivated += (_, _) => Hide();
+        LayoutUpdated += (_, _) =>
+        {
+            if (_positionOnNextLayout && IsVisible && !_dragging)
+                PositionPanelAtCursor();
+        };
     }
 
     /// <summary>设置配置引用（配置重载后由 App 调用）。</summary>
@@ -97,8 +127,9 @@ public partial class PanelWindow : Window
         AppTitle.Text = title;
         ProcessHeader.Text = _processPage == null ? $"{title} · 暂无专属动作" : $"{title} · {_processPage.Name}";
 
-        CommonActionsHost.ItemsSource = _commonPage?.Actions;
-        ProcessActionsHost.ItemsSource = _processPage?.Actions;
+        // 每次用新的列表实例重新绑定，确保增删 / 排序后界面立即刷新（List 本身不通知变更）
+        CommonActionsHost.ItemsSource = _commonPage?.Actions.ToList();
+        ProcessActionsHost.ItemsSource = _processPage?.Actions.ToList();
         ProcessActionsHost.IsVisible = _processPage != null;
         ProcessEmptyHint.IsVisible = _processPage == null;
 
@@ -215,12 +246,14 @@ public partial class PanelWindow : Window
         }
         if (!point.Properties.IsLeftButtonPressed) return;
 
+        StopSlideAnimation();
         e.Handled = true;
         _pressItem = item;
         _pressPage = page;
         _pressHost = host;
         _pressButton = control;
         _pressStartPoint = e.GetPosition(this);
+        _pressPointerOffset = e.GetPosition(control);
         _pressPending = true;
         _reordering = false;
         control.Opacity = 0.8;
@@ -235,14 +268,50 @@ public partial class PanelWindow : Window
             EndActionPress(e.Pointer);
             return;
         }
-        if (_reordering) return;
 
         var pos = e.GetPosition(this);
-        if (Math.Abs(pos.X - _pressStartPoint.X) < 10 && Math.Abs(pos.Y - _pressStartPoint.Y) < 10) return;
+        if (!_reordering)
+        {
+            if (Math.Abs(pos.X - _pressStartPoint.X) < 6 && Math.Abs(pos.Y - _pressStartPoint.Y) < 6) return;
+            _reordering = true;
+            if (_pressButton != null)
+            {
+                _pressLayoutOrigin = _pressButton.TranslatePoint(new Point(0, 0), this) ?? default;
+                _dragTransform = new TranslateTransform();
+                _pressButton.RenderTransform = _dragTransform;
+                _pressButton.ZIndex = 100;
+                _pressButton.Opacity = 0.92;
+                _dragSlots = _pressHost != null ? CaptureDragSlots(_pressHost) : null;
+                _previewTarget = _pressPage != null && _pressItem != null ? _pressPage.Actions.IndexOf(_pressItem) : -1;
+            }
+            StatusText.Text = $"拖动「{_pressItem?.Title}」到目标位置松开，即可调整顺序";
+        }
 
-        _reordering = true;
-        if (_pressButton != null) _pressButton.Opacity = 0.45;
-        StatusText.Text = $"拖动「{_pressItem.Title}」到目标位置松开，即可调整顺序";
+        // 拖动中的动作卡片跟随鼠标移动（按起始布局位置计算，避免 RenderTransform 反过来影响坐标）
+        if (_dragTransform != null)
+        {
+            _dragTransform.X = pos.X - _pressPointerOffset.X - _pressLayoutOrigin.X;
+            _dragTransform.Y = pos.Y - _pressPointerOffset.Y - _pressLayoutOrigin.Y;
+
+            // 用拖动卡片的视觉中心判断目标位置，并实时让其它卡片让位（所见即所得）
+            if (_pressItem != null && _pressPage != null && _dragSlots != null)
+            {
+                var dragCenter = GetDragCenter();
+                int target = ComputeInsertPos(_pressItem, _pressPage, _dragSlots, dragCenter);
+                if (target >= 0 && target != _previewTarget)
+                {
+                    _previewTarget = target;
+                    ApplyPreviewShifts(_pressPage, _pressItem, target);
+                }
+                if (target >= 0)
+                {
+                    int from = _pressPage.Actions.IndexOf(_pressItem);
+                    StatusText.Text = target == from
+                        ? $"拖动「{_pressItem.Title}」到目标位置松开，即可调整顺序"
+                        : $"松开后「{_pressItem.Title}」将移到第 {target + 1} 位";
+                }
+            }
+        }
     }
 
     private void OnActionPointerReleased(object? sender, PointerReleasedEventArgs e)
@@ -252,19 +321,54 @@ public partial class PanelWindow : Window
         var host = _pressHost;
         bool pending = _pressPending;
         bool reorder = _reordering;
-        var pos = e.GetPosition(this);
+        var dropCenter = reorder ? GetDragCenter() : e.GetPosition(this);
+        int dropTarget = -1;
+        Dictionary<ActionItem, Point>? oldCenters = null;
+
+        // 以松手瞬间的最终目标再对齐一次让位预览，并记录各卡片当前视觉位置用于松手后的滑入动画
+        if (pending && reorder && item != null && page != null && host != null)
+        {
+            dropTarget = ComputeInsertPos(item, page, _dragSlots, dropCenter);
+            if (dropTarget >= 0) ApplyPreviewShifts(page, item, dropTarget);
+            oldCenters = CaptureActionCenters(host);
+        }
         EndActionPress(e.Pointer);
 
         if (!pending || item == null) return;
         if (reorder)
-            MoveActionToPointer(item, page, host, pos);
+            MoveActionToPointer(item, page, host, dropTarget, oldCenters ?? new Dictionary<ActionItem, Point>());
         else
             ExecuteAction(item);
     }
 
+    /// <summary>拖动中卡片在窗口坐标下的中心点。</summary>
+    private Point GetDragCenter()
+    {
+        if (_pressButton == null || _dragTransform == null) return default;
+        return new Point(
+            _pressLayoutOrigin.X + _pressButton.Bounds.Width / 2 + _dragTransform.X,
+            _pressLayoutOrigin.Y + _pressButton.Bounds.Height / 2 + _dragTransform.Y);
+    }
+
     private void EndActionPress(IPointer? pointer)
     {
-        if (_pressButton != null) _pressButton.Opacity = 1;
+        if (_pressHost != null)
+        {
+            foreach (var b in GetActionBorders(_pressHost))
+            {
+                b.RenderTransform = null;
+                b.ZIndex = 0;
+            }
+        }
+        if (_pressButton != null)
+        {
+            _pressButton.Opacity = 1;
+            _pressButton.ZIndex = 0;
+            _pressButton.RenderTransform = null;
+        }
+        _dragTransform = null;
+        _dragSlots = null;
+        _previewTarget = -1;
         _pressPending = false;
         _reordering = false;
         _pressItem = null;
@@ -274,51 +378,199 @@ public partial class PanelWindow : Window
         pointer?.Capture(null);
     }
 
-    private void MoveActionToPointer(ActionItem item, ActionPage? page, ItemsControl? host, Point pos)
-    {
-        if (page == null || host == null) return;
-        int from = page.Actions.IndexOf(item);
-        if (from < 0) return;
-
-        var buttons = host.GetVisualDescendants()
+    private static List<Border> GetActionBorders(ItemsControl host) =>
+        host.GetVisualDescendants()
             .OfType<Border>()
             .Where(b => b.Classes.Contains("action") && b.DataContext is ActionItem)
             .ToList();
-        if (buttons.Count == 0)
+
+    /// <summary>记录当前各动作卡片的屏幕中心，用于排序后播放滑动动画。</summary>
+    private Dictionary<ActionItem, Point> CaptureActionCenters(ItemsControl host)
+    {
+        var map = new Dictionary<ActionItem, Point>();
+        foreach (var b in GetActionBorders(host))
         {
-            LoadSections();
-            return;
+            if (b.DataContext is not ActionItem it) continue;
+            var center = b.TranslatePoint(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2), this);
+            if (center != null) map[it] = center.Value;
+        }
+        return map;
+    }
+
+    /// <summary>从新布局位置反向位移到旧位置，再缓动滑回，形成拖动排序后的滑动动画。</summary>
+    private void PlayReorderAnimation(ItemsControl host, Dictionary<ActionItem, Point> oldCenters)
+    {
+        if (oldCenters.Count == 0) return;
+
+        void OnLayout(object? sender, EventArgs e)
+        {
+            host.LayoutUpdated -= OnLayout;
+            StartSlideAnimation(host, oldCenters);
+        }
+        host.LayoutUpdated += OnLayout;
+    }
+
+    private void StartSlideAnimation(ItemsControl host, Dictionary<ActionItem, Point> oldCenters)
+    {
+        StopSlideAnimation();
+        var moves = new List<(Border Border, TranslateTransform Transform, double Dx, double Dy)>();
+        foreach (var b in GetActionBorders(host))
+        {
+            if (b.DataContext is not ActionItem item) continue;
+            if (!oldCenters.TryGetValue(item, out var oldCenter)) continue;
+            var newCenter = b.TranslatePoint(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2), this);
+            if (newCenter == null) continue;
+            double dx = oldCenter.X - newCenter.Value.X;
+            double dy = oldCenter.Y - newCenter.Value.Y;
+            if (Math.Abs(dx) < 0.5 && Math.Abs(dy) < 0.5) continue;
+            var transform = new TranslateTransform(dx, dy);
+            b.RenderTransform = transform;
+            moves.Add((b, transform, dx, dy));
+        }
+        if (moves.Count == 0) return;
+
+        var sw = Stopwatch.StartNew();
+        const double durationMs = 190;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+        timer.Tick += (_, _) =>
+        {
+            double t = Math.Clamp(sw.Elapsed.TotalMilliseconds / durationMs, 0, 1);
+            double eased = 1 - Math.Pow(1 - t, 3);
+            foreach (var (_, transform, dx, dy) in moves)
+            {
+                transform.X = dx * (1 - eased);
+                transform.Y = dy * (1 - eased);
+            }
+            if (t >= 1)
+            {
+                timer.Stop();
+                _slideTimer = null;
+                _slideBorders = null;
+                foreach (var (border, _, _, _) in moves)
+                    border.RenderTransform = null;
+            }
+        };
+        _slideTimer = timer;
+        _slideBorders = moves.Select(m => m.Border).ToList();
+        timer.Start();
+    }
+
+    private void StopSlideAnimation()
+    {
+        _slideTimer?.Stop();
+        _slideTimer = null;
+        if (_slideBorders != null)
+        {
+            foreach (var b in _slideBorders) b.RenderTransform = null;
+            _slideBorders = null;
+        }
+    }
+
+    /// <summary>按当前布局记录每个卡片的槽位，并按行分组（支持 WrapPanel 多行）。</summary>
+    private List<DragSlot> CaptureDragSlots(ItemsControl host)
+    {
+        var slots = new List<DragSlot>();
+        foreach (var b in GetActionBorders(host))
+        {
+            if (b.DataContext is not ActionItem item) continue;
+            var origin = b.TranslatePoint(new Point(0, 0), this);
+            if (origin == null) continue;
+            var bounds = new Rect(origin.Value.X, origin.Value.Y, b.Bounds.Width, b.Bounds.Height);
+            slots.Add(new DragSlot
+            {
+                Item = item,
+                Bounds = bounds,
+                Center = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
+            });
         }
 
-        int hovered = -1;
-        double best = double.MaxValue;
-        Point hoveredCenter = default;
-        for (int i = 0; i < buttons.Count; i++)
+        int row = -1;
+        double rowY = 0;
+        foreach (var slot in slots)
         {
-            var b = buttons[i];
-            var center = b.TranslatePoint(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2), this);
-            if (center == null) continue;
-            double dx = center.Value.X - pos.X;
-            double dy = center.Value.Y - pos.Y;
-            double d = dx * dx + dy * dy;
-            if (d < best)
+            if (row < 0 || Math.Abs(slot.Center.Y - rowY) > slot.Bounds.Height * 0.5)
             {
-                best = d;
-                hovered = i;
-                hoveredCenter = center.Value;
+                row++;
+                rowY = slot.Center.Y;
+            }
+            slot.Row = row;
+        }
+        return slots;
+    }
+
+    /// <summary>
+    /// 按行优先顺序计算插入下标：先按纵向定位目标行（超出上下边界则直接到首/尾），
+    /// 再按横向中点比较，落在某卡片中心左侧就插在它前面，右侧则插在它后面。
+    /// 相比“最近卡片中心”，拖到末尾/换行处更容易命中，不会出现拖不过去的情况。
+    /// </summary>
+    private int ComputeInsertPos(ActionItem? item, ActionPage? page, List<DragSlot>? slots, Point dragCenter)
+    {
+        if (item == null || page == null || slots == null || slots.Count <= 1) return -1;
+        int from = page.Actions.IndexOf(item);
+        if (from < 0) return -1;
+
+        var rows = slots.GroupBy(s => s.Row).OrderBy(g => g.Key).ToList();
+        if (rows.Count == 0) return -1;
+        double avgHeight = slots.Average(s => s.Bounds.Height);
+        double firstRowY = rows[0].Average(s => s.Center.Y);
+        double lastRowY = rows[^1].Average(s => s.Center.Y);
+
+        // 拖到列表上方之外 → 放到最前；拖到下方之外 → 放到最后
+        if (dragCenter.Y < firstRowY - avgHeight * 0.55) return 0;
+        if (dragCenter.Y > lastRowY + avgHeight * 0.55) return page.Actions.Count - 1;
+
+        var targetRow = rows.OrderBy(r => Math.Abs(r.Average(s => s.Center.Y) - dragCenter.Y)).First();
+        int targetRowIndex = targetRow.Key;
+
+        int before = 0;
+        foreach (var s in slots)
+        {
+            if (ReferenceEquals(s.Item, item)) continue;
+            if (s.Row < targetRowIndex) before++;
+            else if (s.Row == targetRowIndex && s.Center.X <= dragCenter.X) before++;
+        }
+        return Math.Clamp(before, 0, page.Actions.Count - 1);
+    }
+
+    /// <summary>
+    /// 拖动过程中根据目标下标实时让其它卡片位移，给被拖卡片腾出目标槽位（实时插入预览）。
+    /// </summary>
+    private void ApplyPreviewShifts(ActionPage page, ActionItem dragged, int target)
+    {
+        if (_dragSlots == null || _pressHost == null) return;
+        int from = page.Actions.IndexOf(dragged);
+        if (from < 0) return;
+
+        var slotByItem = _dragSlots.ToDictionary(s => s.Item);
+        foreach (var b in GetActionBorders(_pressHost))
+        {
+            if (b.DataContext is not ActionItem item || ReferenceEquals(item, dragged)) continue;
+            int oldIdx = page.Actions.IndexOf(item);
+            int newIdx = oldIdx;
+            if (target > from && oldIdx > from && oldIdx <= target) newIdx = oldIdx - 1;
+            else if (target < from && oldIdx >= target && oldIdx < from) newIdx = oldIdx + 1;
+
+            if (newIdx != oldIdx && newIdx >= 0 && newIdx < page.Actions.Count &&
+                slotByItem.TryGetValue(item, out var oldSlot) &&
+                slotByItem.TryGetValue(page.Actions[newIdx], out var destSlot))
+            {
+                b.RenderTransform = new TranslateTransform(
+                    destSlot.Center.X - oldSlot.Center.X,
+                    destSlot.Center.Y - oldSlot.Center.Y);
+            }
+            else
+            {
+                b.RenderTransform = null;
             }
         }
-        if (hovered < 0)
-        {
-            LoadSections();
-            return;
-        }
+    }
 
-        // 落在目标项左半边插到它前面，右半边插到它后面；再按移除源项后的下标修正
-        int insertPos = pos.X < hoveredCenter.X ? hovered : hovered + 1;
-        if (insertPos > from) insertPos--;
-        insertPos = Math.Clamp(insertPos, 0, page.Actions.Count - 1);
-        if (insertPos == from)
+    private void MoveActionToPointer(ActionItem item, ActionPage? page, ItemsControl? host, int insertPos,
+        Dictionary<ActionItem, Point> oldCenters)
+    {
+        if (page == null || host == null) return;
+        int from = page.Actions.IndexOf(item);
+        if (from < 0 || insertPos < 0 || insertPos == from)
         {
             LoadSections();
             return;
@@ -328,6 +580,7 @@ public partial class PanelWindow : Window
         page.Actions.Insert(insertPos, item);
         ConfigStore.Save(_config);
         LoadSections();
+        PlayReorderAnimation(host, oldCenters);
         NotifyRequested?.Invoke("已调整顺序", $"「{item.Title}」已移到「{page.Name}」第 {insertPos + 1} 位");
     }
 
@@ -474,14 +727,38 @@ public partial class PanelWindow : Window
             ApplyNoActivateStyle();
         }
 
-        // 以鼠标光标为中心显示面板；贴近屏幕边缘时夹回工作区
+        // 内容刚切换时 SizeToContent 的新高度还没完成布局，先按旧尺寸放一次，
+        // 然后在布局更新后以及调度器空闲后各重算一次，避免沿用上一页的尺寸/位置。
+        _positionOnNextLayout = true;
+        PositionPanelAtCursor();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsVisible && !_dragging) PositionPanelAtCursor();
+        }, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsVisible && !_dragging) PositionPanelAtCursor();
+            _positionOnNextLayout = false;
+        }, DispatcherPriority.Background);
+    }
+
+    /// <summary>以鼠标光标为中心定位面板；使用当前内容布局后的真实尺寸，贴近屏幕边缘时夹回工作区。</summary>
+    private void PositionPanelAtCursor()
+    {
         Native.GetCursorPos(out var pt);
         var screen = Screens.ScreenFromPoint(new PixelPoint(pt.X, pt.Y)) ?? Screens.Primary;
         if (screen == null) return;
 
         double scale = screen.Scaling;
-        int w = (int)(ClientSize.Width * scale);
-        int h = (int)(ClientSize.Height * scale);
+        // SizeToContent 窗口以内容根控件的布局尺寸为准，ClientSize 可能滞后一帧
+        double logicalW = (Content as Control)?.Bounds.Width ?? 0;
+        if (logicalW <= 0) logicalW = ClientSize.Width > 0 ? ClientSize.Width : Width;
+        double logicalH = (Content as Control)?.Bounds.Height ?? 0;
+        if (logicalH <= 0) logicalH = ClientSize.Height;
+        if (logicalW <= 0 || logicalH <= 0) return;
+
+        int w = (int)Math.Round(logicalW * scale);
+        int h = (int)Math.Round(logicalH * scale);
         var wa = screen.WorkingArea;
 
         int x = pt.X - w / 2;

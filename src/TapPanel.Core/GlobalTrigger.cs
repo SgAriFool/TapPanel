@@ -196,6 +196,74 @@ public static class ForegroundApp
         }
     }
 
+    /// <summary>
+    /// 聚焦鼠标所在窗口并返回其进程名（小写）；落在桌面、任务栏或本程序窗口上时返回空串。
+    /// 用于呼出面板时把目标切到鼠标下的窗口，而不是只看当前前台窗口。
+    /// </summary>
+    public static string FocusWindowUnderCursor()
+    {
+        try
+        {
+            if (!Native.GetCursorPos(out var pt)) return "";
+            var hwnd = Native.WindowFromPoint(pt);
+            if (hwnd == IntPtr.Zero) return "";
+            var root = Native.GetAncestor(hwnd, Native.GA_ROOT);
+            if (root != IntPtr.Zero) hwnd = root;
+
+            var sb = new System.Text.StringBuilder(128);
+            Native.GetClassNameW(hwnd, sb, sb.Capacity);
+            var className = sb.ToString();
+            // 任务栏与桌面窗口都属于 explorer.exe，按窗口类单独识别，便于配置专属页面
+            if (className is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
+                return "taskbar";
+            if (className is "Progman" or "WorkerW")
+                return "desktop";
+
+            Native.GetWindowThreadProcessId(hwnd, out var pid);
+            if (pid == 0) return "";
+            string processName;
+            using (var p = System.Diagnostics.Process.GetProcessById((int)pid))
+                processName = p.ProcessName.ToLowerInvariant();
+            if (processName == "tappanel") return "";
+
+            FocusWindow(hwnd);
+            return processName;
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private static void FocusWindow(IntPtr hwnd)
+    {
+        if (Native.GetForegroundWindow() == hwnd) return;
+        if (Native.IsIconic(hwnd)) Native.ShowWindow(hwnd, Native.SW_RESTORE);
+        if (Native.SetForegroundWindow(hwnd)) return;
+
+        // 前台锁定场景：临时附加前台窗口与本线程的输入队列后再尝试置前
+        var fg = Native.GetForegroundWindow();
+        uint curThread = Native.GetCurrentThreadId();
+        uint fgThread = fg != IntPtr.Zero ? Native.GetWindowThreadProcessId(fg, out _) : 0;
+        uint targetThread = Native.GetWindowThreadProcessId(hwnd, out _);
+        bool attachedFg = false, attachedTarget = false;
+        try
+        {
+            if (fgThread != 0 && fgThread != curThread)
+                attachedFg = Native.AttachThreadInput(curThread, fgThread, true);
+            if (targetThread != 0 && targetThread != curThread)
+                attachedTarget = Native.AttachThreadInput(curThread, targetThread, true);
+            Native.BringWindowToTop(hwnd);
+            if (!Native.SetForegroundWindow(hwnd))
+                Native.SwitchToThisWindow(hwnd, true);
+        }
+        finally
+        {
+            if (attachedFg) Native.AttachThreadInput(curThread, fgThread, false);
+            if (attachedTarget) Native.AttachThreadInput(curThread, targetThread, false);
+        }
+    }
+
     /// <summary>根据进程名选择页面；匹配不到时使用兜底页。</summary>
     public static ActionPage ResolvePage(AppConfig config, string process)
     {
